@@ -37,7 +37,7 @@ L'architecture repose sur un **découplage strict** :
 2. **Externe → Interne (Action sur un SIH Tiers)** :  
    Système Tiers → OpenHIM (authentification Client \+ Channel) → HAPI FHIR → FHIR Subscription → Webhook FastAPI → Diffusion **WebSocket** → Mise à jour instantanée de l'interface React.
 
-*Prévention des boucles infinies :* Chaque écriture inclut un tag meta.source identifiant l'émetteur (ex. urn:app:bed-manager vs urn:client:openmrs) afin que les webhooks ignorent leurs propres événements.
+*Prévention des boucles infinies :* Chaque écriture inclut un tag meta.source identifiant l'émetteur (ex. urn:app:clinical-manager vs urn:client:openmrs) afin que les webhooks ignorent leurs propres événements.
 
 ## **3\. Modélisation des Données (Séparation stricte)**
 
@@ -53,6 +53,8 @@ Aucune donnée clinique n'est dupliquée dans PostgreSQL.
 | **Sang (Poches)** | BiologicallyDerivedProduct | productCategory (fluid), productCode (groupe sanguin), status (available, unavailable), quantity. |
 | **Mouvements & Réservations** | SupplyDelivery / SupplyRequest | Trace les transferts, réservations et sorties de stock. |
 
+*Recherche des lits :* en R4, `Location` ne possède **pas** de paramètre de recherche `physical-type` (introduit en R5). Pour isoler les lits (`physicalType = bd`), soit on filtre côté backend après une recherche par `organization`, soit on déclare un `SearchParameter` personnalisé dans HAPI. Une Subscription `Location?physical-type=bd` est **rejetée** par HAPI R4.
+
 ### **B. PostgreSQL Applicatif (Données non-cliniques uniquement)**
 
 Géré via SQLAlchemy 2.0 et Alembic :
@@ -67,9 +69,13 @@ Géré via SQLAlchemy 2.0 et Alembic :
 ### **Backend (Python)**
 
 * **Framework** : **FastAPI** (asynchrone, documentation OpenAPI native, support WebSockets intégré).  
+* **Langage** : **Python 3.13** (version fixée via `uv`).  
 * **Gestionnaire de paquets** : **uv** (résolution rapide, pyproject.toml \+ uv.lock).  
-* **Base de données & ORM** : **PostgreSQL** \+ **SQLAlchemy 2.0** (async via asyncpg ou psycopg) \+ **Alembic** pour les migrations.  
-* **Client FHIR** : httpx (async) pour les appels vers HAPI FHIR.  
+* **Base de données & ORM** : **PostgreSQL** \+ **SQLAlchemy 2.0** (async via psycopg 3) \+ **Alembic** pour les migrations.  
+* **Client FHIR** : `httpx` (async) pour le transport + **`fhir.resources`** (sous-paquet **`R4B`**, Pydantic v2) pour construire et valider les ressources.  
+  * *Pourquoi R4B :* depuis la v7, l'import par défaut de `fhir.resources` est **R5** (ex. `Location.physicalType` y est renommé `form`) et aucun sous-paquet R4 (4.0.1) n'existe plus. R4B (4.3.0) est structurellement compatible avec nos ressources. La v6.x (R4 pur) est exclue car elle dépend de Pydantic v1.  
+  * *Confinement :* les modèles `fhir.resources` restent **dans la couche `fhir_client` / mappers**. L'API REST expose des **DTO métier** (ex. `BedOut {id, ward, status}`) ; le frontend ne dépend pas de FHIR.  
+  * *Limite :* validation structurelle uniquement ; HAPI reste l'autorité (terminologies, profils).  
 * **Authentification & RBAC** : **JWT interne** (Access Token court \+ Refresh Token) géré par FastAPI. Ce choix évite la lourdeur RAM d'un serveur Keycloak sur un VPS unique.  
   * *Rôles :* PLATFORM\_ADMIN, HOSPITAL\_ADMIN, STAFF\_MANAGER, EXTERNAL\_READER.  
   * *Isolation multi-tenant :* Un middleware FastAPI injecte systématiquement le filtre organization\_fhir\_id de l'utilisateur dans toutes les requêtes vers HAPI FHIR.
@@ -83,4 +89,16 @@ Géré via SQLAlchemy 2.0 et Alembic :
 ### **Interopérabilité (Scénario v1 léger)**
 
 * **OpenHIM Core \+ Console** (+ MongoDB) configuré avec un *Channel* FHIR (/fhir/\*).  
+  * *Ports locaux :* API OpenHIM **8081** (HTTPS auto-signé ; 8080 étant pris par HAPI), Console **9000**, Router **5000** (HTTPS) / **5001** (HTTP).  
 * **Simulateur Tiers léger** : Un script Python indépendant (ou petit conteneur Docker) qui simule un SIH externe (ex. OpenMRS) en envoyant des PUT /fhir/Location/{id} via OpenHIM et en exposant un endpoint pour recevoir les notifications sortantes.
+
+## **5\. Versions de référence (validées en Phase 1)**
+
+| Composant | Version |
+| :---- | :---- |
+| PostgreSQL | `postgres:16-alpine` |
+| HAPI FHIR | `hapiproject/hapi:v8.12.0-2` (R4, rest-hook activé) |
+| MongoDB | `mongo:4.4` |
+| OpenHIM Core / Console | `jembi/openhim-core:v8.5.1` / `jembi/openhim-console:v1.18.2` |
+| Python | 3.13 (via `uv`) |
+| fhir.resources | 8.x, sous-paquet `R4B` |
