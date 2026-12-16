@@ -1,0 +1,90 @@
+name: hospital-management
+
+# Stack d'infrastructure locale (Phase 1).
+# Ports et limites mémoire seront verrouillés en Phase 5 (production).
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      APP_DB_NAME: ${APP_DB_NAME}
+      APP_DB_USER: ${APP_DB_USER}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      HAPI_DB_NAME: ${HAPI_DB_NAME}
+      HAPI_DB_USER: ${HAPI_DB_USER}
+      HAPI_DB_PASSWORD: ${HAPI_DB_PASSWORD}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  hapi-fhir:
+    image: hapiproject/hapi:v8.12.0-2
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${HAPI_DB_NAME}
+      SPRING_DATASOURCE_USERNAME: ${HAPI_DB_USER}
+      SPRING_DATASOURCE_PASSWORD: ${HAPI_DB_PASSWORD}
+      SPRING_DATASOURCE_DRIVERCLASSNAME: org.postgresql.Driver
+      SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT: ca.uhn.fhir.jpa.model.dialect.HapiFhirPostgresDialect
+      SPRING_JPA_PROPERTIES_HIBERNATE_SEARCH_ENABLED: "false"
+      HAPI_FHIR_FHIR_VERSION: R4
+      HAPI_FHIR_SUBSCRIPTION_RESTHOOK_ENABLED: "true"
+    ports:
+      - "8080:8080"
+
+  mongo:
+    image: mongo:4.4
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongo", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  openhim-core:
+    image: jembi/openhim-core:v8.5.1
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      mongo_url: mongodb://mongo/openhim
+      mongo_atnaUrl: mongodb://mongo/openhim
+      NODE_ENV: development
+    ports:
+      - "8081:8080" # API d'administration (HTTPS, certificat auto-signé)
+      - "5000:5000" # Router HTTPS
+      - "5001:5001" # Router HTTP
+
+  openhim-console:
+    image: jembi/openhim-console:v1.18.2
+    restart: unless-stopped
+    depends_on:
+      - openhim-core
+    volumes:
+      - ./infra/openhim/console-config.json:/usr/share/nginx/html/config/default.json:ro
+    ports:
+      - "9000:80"
+
+volumes:
+  pg-data:
+  mongo-data:
+
+networks:
+  default:
+    name: hms-net
