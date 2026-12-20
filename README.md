@@ -14,15 +14,25 @@ Documentation : [fiche d'architecture](docs/Architecture%20et%20d'Exigences%20Te
 
 ## Démarrage rapide
 
-**Prérequis** : Docker + Docker Compose, [`uv`](https://docs.astral.sh/uv/).
+**Prérequis** : Docker + Docker Compose, [`uv`](https://docs.astral.sh/uv/), Node.js (npm).
 
 ```bash
 cp .env.example .env          # puis remplacer les valeurs « change-me »
-docker compose up -d          # HAPI FHIR met ~1 min à démarrer la première fois
+./dev.sh                      # démarre Docker, migrations Alembic, FastAPI (:8000) et Vite (:5173)
+```
+
+Options utiles :
+
+```bash
+ADMIN_PASSWORD="<mot-de-passe>" ./dev.sh # 1er démarrage avec création du PLATFORM_ADMIN
+./dev.sh --no-docker                     # relance uniquement FastAPI + Vite
+./dev.sh --stop                          # arrête les conteneurs Docker
 ```
 
 | Service | URL | Notes |
 |---|---|---|
+| Frontend React (Vite) | http://localhost:5173 | Point d'entrée utilisateur |
+| Backend FastAPI (Swagger) | http://localhost:8000/docs | API REST `/api/v1/*` + WebSocket `/ws/{org_id}` |
 | HAPI FHIR (R4) | http://localhost:8080/fhir/metadata | Interface web : http://localhost:8080/ |
 | OpenHIM Console | http://localhost:9000 | `root@openhim.org` / `openhim-password` (à changer à la 1re connexion) |
 | OpenHIM API | https://localhost:8081 | Certificat auto-signé : ouvrir https://localhost:8081/heartbeat et l'accepter **avant** d'utiliser la console |
