@@ -1,5 +1,0 @@
-{
-  "name": "HMS Clinical Resource Manager",
-  "description": "Application clinique temps réel multi-établissements pour la gestion des lits, équipements d'oxygène, banque de sang, réservations et alertes hospitalières, connectée à l'API FastAPI & FHIR.",
-  "requestFramePermissions": []
-}

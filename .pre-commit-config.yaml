@@ -23,7 +23,7 @@ repos:
     hooks:
       - id: detect-secrets
         args: [--baseline, .secrets.baseline]
-        exclude: (^|/)uv\.lock$
+        exclude: (^|/)(uv\.lock|package-lock\.json)$
 
   # mypy en hook local : utilise l'environnement uv du backend (accès aux dépendances).
   - repo: local
