@@ -5,6 +5,7 @@ description = "Backend FastAPI de la plateforme de gestion des ressources cliniq
 requires-python = ">=3.13"
 dependencies = [
     "alembic>=1.20.1",
+    "email-validator>=2.2.0",
     "fastapi>=0.168.1",
     "httpx>=0.29.0",
     "psycopg[binary]>=3.3.10",
@@ -17,9 +18,11 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "aiosqlite>=0.21.0",
     "mypy>=2.5.0",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
+    "respx>=0.22.0",
     "ruff>=0.17.7",
 ]
 
@@ -46,3 +49,7 @@ testpaths = ["tests"]
 pythonpath = ["."]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+addopts = "-m 'not integration'"
+markers = [
+    "integration: Tests requiring live Docker services (Postgres, HAPI FHIR)",
+]
