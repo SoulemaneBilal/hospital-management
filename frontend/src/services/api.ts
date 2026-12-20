@@ -16,6 +16,8 @@ import type {
   BloodProductUpdate,
   BloodStatusUpdate,
   DashboardSummaryOut,
+  DemoAccountOut,
+  DemoLoginRequest,
   HTTPValidationError,
   LoginRequest,
   LogoutRequest,
@@ -373,6 +375,23 @@ export const api = {
   // --- Auth ---
   login(payload: LoginRequest): Promise<TokenPairResponse> {
     return request<TokenPairResponse>("/api/v1/auth/login", {
+      method: "POST",
+      body: payload,
+      auth: false,
+      retryOnUnauthorized: false,
+    });
+  },
+
+  listDemoAccounts(): Promise<DemoAccountOut[]> {
+    return request<DemoAccountOut[]>("/api/v1/auth/demo-accounts", {
+      method: "GET",
+      auth: false,
+      retryOnUnauthorized: false,
+    });
+  },
+
+  demoLogin(payload: DemoLoginRequest): Promise<TokenPairResponse> {
+    return request<TokenPairResponse>("/api/v1/auth/demo-login", {
       method: "POST",
       body: payload,
       auth: false,

@@ -42,6 +42,7 @@ interface AuthContextValue {
   isReadOnly: boolean;
   updateApiBaseUrl: (url: string | null) => void;
   login: (email: string, password: string) => Promise<void>;
+  loginWithDemo: (email: string) => Promise<void>;
   logout: () => Promise<void>;
   selectOrganization: (orgId: string) => void;
   refreshOrganizations: () => Promise<OrganizationOut[]>;
@@ -170,9 +171,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setApiBaseUrlState(resolved);
   }, []);
 
-  const login = useCallback(
-    async (email: string, password: string) => {
-      const pair = await api.login({ email: email.trim(), password });
+  const finalizeAuthSession = useCallback(
+    async (pair: TokenPairResponse) => {
       storeTokens(pair.access_token, pair.refresh_token);
       setAccessToken(pair.access_token);
       setRefreshToken(pair.refresh_token);
@@ -183,6 +183,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await syncOrganizationsForUser(profile);
     },
     [syncOrganizationsForUser]
+  );
+
+  const login = useCallback(
+    async (email: string, password: string) => {
+      const pair = await api.login({ email: email.trim(), password });
+      await finalizeAuthSession(pair);
+    },
+    [finalizeAuthSession]
+  );
+
+  const loginWithDemo = useCallback(
+    async (email: string) => {
+      const pair = await api.demoLogin({ email: email.trim() });
+      await finalizeAuthSession(pair);
+    },
+    [finalizeAuthSession]
   );
 
   const logout = useCallback(async () => {
@@ -261,6 +277,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isReadOnly,
       updateApiBaseUrl,
       login,
+      loginWithDemo,
       logout,
       selectOrganization,
       refreshOrganizations,
@@ -282,6 +299,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isReadOnly,
       updateApiBaseUrl,
       login,
+      loginWithDemo,
       logout,
       selectOrganization,
       refreshOrganizations,

@@ -59,6 +59,19 @@ export interface LoginRequest {
   password: string;
 }
 
+export interface DemoLoginRequest {
+  email: string;
+}
+
+export interface DemoAccountOut {
+  email: string;
+  full_name: string;
+  role: Role;
+  organization_fhir_id?: string | null;
+  organization_label: string;
+  description: string;
+}
+
 export interface RefreshRequest {
   refresh_token: string;
 }
