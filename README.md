@@ -42,6 +42,16 @@ uv run ruff check . && uv run ruff format --check .
 uv run mypy .
 ```
 
+## Développement frontend
+
+```bash
+cd frontend
+cp .env.example .env
+npm install
+npm run dev          # http://localhost:5173
+npm run lint && npm run build
+```
+
 ## Qualité (pre-commit)
 
 ```bash
