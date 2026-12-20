@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     jwt_refresh_token_expire_days: int = 7
 
     cors_origins: list[str] = ["http://localhost:5173"]
+    demo_mode: bool = False
 
 
 @lru_cache

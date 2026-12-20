@@ -1,4 +1,4 @@
-"""Service d'authentification, émission, rotation et révocation des jetons."""
+"""Service d'authentification, émission, rotation, révocation et mode démo."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -7,6 +7,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.core.demo import DEMO_PROFILE_BY_EMAIL, DEMO_PROFILES
+from app.core.enums import ResourceType
 from app.core.security import (
     create_access_token,
     generate_refresh_token,
@@ -14,8 +16,9 @@ from app.core.security import (
     verify_password,
 )
 from app.models.user import RefreshToken, User
-from app.schemas.auth import TokenPairResponse
+from app.schemas.auth import DemoAccountOut, TokenPairResponse
 from app.schemas.user import UserOut
+from app.services.audit_service import record_audit_log
 
 
 def _ensure_utc(dt: datetime) -> datetime:
@@ -106,3 +109,72 @@ async def revoke_refresh_token(db: AsyncSession, raw_refresh_token: str) -> None
     if token_row is not None and token_row.revoked_at is None:
         token_row.revoked_at = datetime.now(UTC)
         await db.commit()
+
+
+async def list_demo_accounts(
+    db: AsyncSession,
+    settings: Settings,
+) -> list[DemoAccountOut]:
+    """Retourne les comptes démo actifs (uniquement lorsque `DEMO_MODE=true`)."""
+    if not settings.demo_mode:
+        return []
+
+    emails = [spec.email for spec in DEMO_PROFILES]
+    stmt = select(User).where(User.email.in_(emails), User.is_active.is_(True))
+    users_by_email = {u.email: u for u in (await db.execute(stmt)).scalars().all()}
+
+    accounts: list[DemoAccountOut] = []
+    for spec in DEMO_PROFILES:
+        user = users_by_email.get(spec.email)
+        if user is None:
+            continue
+        accounts.append(
+            DemoAccountOut(
+                email=user.email,
+                full_name=user.full_name,
+                role=user.role,
+                organization_fhir_id=user.organization_fhir_id,
+                organization_label=spec.organization_label,
+                description=spec.description,
+            )
+        )
+    return accounts
+
+
+async def authenticate_demo_user(
+    db: AsyncSession,
+    email: str,
+    settings: Settings,
+) -> TokenPairResponse:
+    """Connecte en 1 clic un compte du catalogue démo si `DEMO_MODE=true`."""
+    if not settings.demo_mode:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Le mode démonstration est désactivé",
+        )
+
+    normalized = email.strip().lower()
+    if normalized not in DEMO_PROFILE_BY_EMAIL:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Ce compte n'est pas un compte de démonstration autorisé",
+        )
+
+    stmt = select(User).where(User.email == normalized)
+    user = (await db.execute(stmt)).scalar_one_or_none()
+    if user is None or not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Compte de démonstration introuvable (exécutez `app.cli.seed_demo`)",
+        )
+
+    await record_audit_log(
+        db,
+        action="DEMO_LOGIN",
+        resource_type=ResourceType.USER,
+        organization_fhir_id=user.organization_fhir_id,
+        user_id=user.id,
+        resource_fhir_id=str(user.id),
+        details={"email": user.email, "role": user.role.value},
+    )
+    return await issue_token_pair(db, user, settings)

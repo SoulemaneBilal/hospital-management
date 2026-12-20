@@ -1,13 +1,22 @@
-"""Routes d'authentification JWT (`/api/v1/auth`)."""
+"""Routes d'authentification JWT (`/api/v1/auth`) et mode démo 1-clic."""
 
 from fastapi import APIRouter, HTTPException, status
 
 from app.api.deps import AppSettings, CurrentUser, DbSession
-from app.schemas.auth import LoginRequest, LogoutRequest, RefreshRequest, TokenPairResponse
+from app.schemas.auth import (
+    DemoAccountOut,
+    DemoLoginRequest,
+    LoginRequest,
+    LogoutRequest,
+    RefreshRequest,
+    TokenPairResponse,
+)
 from app.schemas.user import UserOut
 from app.services.auth_service import (
+    authenticate_demo_user,
     authenticate_user,
     issue_token_pair,
+    list_demo_accounts,
     revoke_refresh_token,
     rotate_refresh_token,
 )
@@ -29,6 +38,25 @@ async def login(
             detail="Email ou mot de passe incorrect",
         )
     return await issue_token_pair(db, user, settings)
+
+
+@router.get("/demo-accounts", response_model=list[DemoAccountOut])
+async def demo_accounts(
+    db: DbSession,
+    settings: AppSettings,
+) -> list[DemoAccountOut]:
+    """Liste les comptes de démonstration cliquables (vide si `DEMO_MODE=false`)."""
+    return await list_demo_accounts(db, settings)
+
+
+@router.post("/demo-login", response_model=TokenPairResponse)
+async def demo_login(
+    payload: DemoLoginRequest,
+    db: DbSession,
+    settings: AppSettings,
+) -> TokenPairResponse:
+    """Connexion rapide en 1 clic sur un compte de démonstration (`DEMO_MODE=true`)."""
+    return await authenticate_demo_user(db, payload.email, settings)
 
 
 @router.post("/refresh", response_model=TokenPairResponse)
