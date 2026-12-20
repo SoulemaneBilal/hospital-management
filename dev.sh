@@ -7,9 +7,11 @@ BACKEND_PORT="${BACKEND_PORT:-8000}"
 FRONTEND_PORT="${FRONTEND_PORT:-5173}"
 ADMIN_EMAIL="${ADMIN_EMAIL:-admin@hms.local}"
 ADMIN_FULL_NAME="${ADMIN_FULL_NAME:-Platform Admin}"
+export DEMO_MODE="${DEMO_MODE:-true}"
 
 USE_DOCKER=1
 RUN_MIGRATIONS=1
+RUN_SEED=1
 ACTION="start"
 
 usage() {
@@ -23,6 +25,7 @@ Appuyez sur Ctrl+C pour arrêter proprement le backend et le frontend.
 Options :
   --no-docker    Ne démarre pas Docker Compose (lance uniquement FastAPI + Vite)
   --no-migrate   N'exécute pas `alembic upgrade head` au démarrage
+  --no-seed      Ne lance pas le seed idempotent des comptes et données démo
   --stop         Arrête les conteneurs Docker (`docker compose stop`) et quitte
   --down         Arrête et supprime les conteneurs Docker (`docker compose down`) et quitte
   -h, --help     Affiche cette aide
@@ -47,6 +50,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --no-migrate)
       RUN_MIGRATIONS=0
+      shift
+      ;;
+    --no-seed)
+      RUN_SEED=0
       shift
       ;;
     --stop)
@@ -143,6 +150,11 @@ fi
 if [[ "$RUN_MIGRATIONS" -eq 1 ]]; then
   echo "==> Application des migrations PostgreSQL (Alembic)..."
   (cd "$ROOT_DIR/backend" && uv run alembic upgrade head)
+fi
+
+if [[ "$DEMO_MODE" == "true" && "$RUN_SEED" -eq 1 ]]; then
+  echo "==> Vérification / seed idempotent des comptes et données démo..."
+  (cd "$ROOT_DIR/backend" && uv run python -m app.cli.seed_demo)
 fi
 
 if [[ -n "${ADMIN_PASSWORD:-}" ]]; then
