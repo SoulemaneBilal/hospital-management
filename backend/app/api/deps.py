@@ -1,10 +1,11 @@
-"""Dépendances FastAPI : base de données, authentification JWT, RBAC et tenant."""
+"""Dépendances FastAPI : base de données, authentification JWT, RBAC, tenant et client FHIR."""
 
 import uuid
 from collections.abc import Callable, Coroutine
 from typing import Annotated, Any
 
-from fastapi import Depends, Header, HTTPException, status
+import httpx
+from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,6 +13,9 @@ from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.core.enums import Role
 from app.core.security import InvalidTokenError, decode_access_token
+from app.fhir.client import FhirClient
+from app.fhir.constants import normalize_org_id
+from app.fhir.gateway import FhirGateway
 from app.models.user import User
 
 DbSession = Annotated[AsyncSession, Depends(get_db)]
@@ -83,7 +87,7 @@ async def get_tenant_id(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Le header X-Organization-Id est requis pour PLATFORM_ADMIN",
             )
-        return x_organization_id.strip()
+        return normalize_org_id(x_organization_id)
 
     if not current_user.organization_fhir_id:
         raise HTTPException(
@@ -91,16 +95,42 @@ async def get_tenant_id(
             detail="Aucun établissement rattaché à ce compte",
         )
 
-    if (
-        x_organization_id is not None
-        and x_organization_id.strip() != current_user.organization_fhir_id
-    ):
+    user_org_id = normalize_org_id(current_user.organization_fhir_id)
+    if x_organization_id is not None and normalize_org_id(x_organization_id) != user_org_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Accès interdit à un autre établissement",
         )
 
-    return current_user.organization_fhir_id
+    return user_org_id
 
 
 TenantId = Annotated[str, Depends(get_tenant_id)]
+
+
+def get_fhir_client(request: Request, settings: AppSettings) -> FhirClient:
+    """Retourne un `FhirClient` réutilisant le pool HTTPX de l'application."""
+    http_client: httpx.AsyncClient | None = getattr(
+        request.app.state,
+        "fhir_http_client",
+        None,
+    )
+    if http_client is None:
+        http_client = httpx.AsyncClient(timeout=httpx.Timeout(10.0))
+        request.app.state.fhir_http_client = http_client
+
+    return FhirClient(
+        http_client=http_client,
+        base_url=settings.fhir_base_url,
+        source_urn=settings.fhir_source_urn,
+    )
+
+
+def get_fhir_gateway(
+    fhir_client: Annotated[FhirClient, Depends(get_fhir_client)],
+) -> FhirGateway:
+    """Retourne la façade métier FHIR R4B."""
+    return FhirGateway(fhir_client)
+
+
+FhirGatewayDep = Annotated[FhirGateway, Depends(get_fhir_gateway)]
