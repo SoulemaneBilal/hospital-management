@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response, status
 
-from app.api.deps import DbSession, FhirGatewayDep, TenantId, require_roles
+from app.api.deps import DbSession, FhirGatewayDep, TenantId, WsManagerDep, require_roles
 from app.core.enums import OxygenDeviceStatus, OxygenDeviceType, Role
 from app.models.user import User
 from app.schemas.oxygen import (
@@ -49,6 +49,7 @@ async def create_oxygen(
     current_user: AdminUser,
     fhir: FhirGatewayDep,
     db: DbSession,
+    ws_manager: WsManagerDep,
 ) -> OxygenDeviceOut:
     """Ajoute un équipement d'oxygénothérapie dans l'établissement courant."""
     return await oxygen_service.create_oxygen(
@@ -57,6 +58,7 @@ async def create_oxygen(
         tenant_id=tenant_id,
         actor=current_user,
         payload=payload,
+        ws_manager=ws_manager,
     )
 
 
@@ -78,6 +80,7 @@ async def update_oxygen(
     current_user: AdminUser,
     fhir: FhirGatewayDep,
     db: DbSession,
+    ws_manager: WsManagerDep,
 ) -> OxygenDeviceOut:
     """Met à jour les métadonnées d'un équipement d'oxygène."""
     return await oxygen_service.update_oxygen(
@@ -87,6 +90,7 @@ async def update_oxygen(
         actor=current_user,
         device_id=device_id,
         payload=payload,
+        ws_manager=ws_manager,
     )
 
 
@@ -98,6 +102,7 @@ async def update_oxygen_status(
     current_user: StaffUser,
     fhir: FhirGatewayDep,
     db: DbSession,
+    ws_manager: WsManagerDep,
 ) -> OxygenDeviceOut:
     """Met à jour rapidement le statut et/ou le niveau d'un équipement d'oxygène."""
     return await oxygen_service.update_oxygen_status(
@@ -108,6 +113,7 @@ async def update_oxygen_status(
         device_id=device_id,
         new_status=payload.status,
         level_percent=payload.level_percent,
+        ws_manager=ws_manager,
     )
 
 
@@ -118,6 +124,7 @@ async def delete_oxygen(
     current_user: AdminUser,
     fhir: FhirGatewayDep,
     db: DbSession,
+    ws_manager: WsManagerDep,
 ) -> Response:
     """Supprime un équipement d'oxygène."""
     await oxygen_service.delete_oxygen(
@@ -126,5 +133,6 @@ async def delete_oxygen(
         tenant_id=tenant_id,
         actor=current_user,
         device_id=device_id,
+        ws_manager=ws_manager,
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)

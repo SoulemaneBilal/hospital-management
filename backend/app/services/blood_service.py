@@ -2,11 +2,20 @@
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.enums import BloodComponent, BloodGroup, BloodProductStatus, ResourceType
+from app.core.enums import (
+    AlertResourceType,
+    BloodComponent,
+    BloodGroup,
+    BloodProductStatus,
+    ResourceType,
+    WsEventType,
+)
 from app.fhir.gateway import FhirGateway
 from app.models.user import User
 from app.schemas.blood import BloodProductCreate, BloodProductOut, BloodProductUpdate
+from app.services import alert_service
 from app.services.audit_service import record_audit_log
+from app.ws.manager import ConnectionManager
 
 
 async def list_blood(
@@ -42,6 +51,7 @@ async def create_blood(
     tenant_id: str,
     actor: User,
     payload: BloodProductCreate,
+    ws_manager: ConnectionManager | None = None,
 ) -> BloodProductOut:
     """Enregistre une poche ou un lot sanguin dans HAPI FHIR."""
     created = await fhir.create_blood(tenant_id, payload)
@@ -60,6 +70,19 @@ async def create_blood(
         },
     )
     await db.commit()
+    if ws_manager is not None:
+        await ws_manager.broadcast_event(
+            tenant_id,
+            WsEventType.BLOOD_CREATED,
+            created.model_dump(mode="json"),
+        )
+    await alert_service.evaluate_alerts_for_resource(
+        fhir,
+        db,
+        tenant_id=tenant_id,
+        resource_type=AlertResourceType.BLOOD,
+        ws_manager=ws_manager,
+    )
     return created
 
 
@@ -71,6 +94,7 @@ async def update_blood(
     actor: User,
     product_id: str,
     payload: BloodProductUpdate,
+    ws_manager: ConnectionManager | None = None,
 ) -> BloodProductOut:
     """Met à jour les informations d'un produit sanguin."""
     updated = await fhir.update_blood(tenant_id, product_id, payload)
@@ -88,6 +112,19 @@ async def update_blood(
         },
     )
     await db.commit()
+    if ws_manager is not None:
+        await ws_manager.broadcast_event(
+            tenant_id,
+            WsEventType.BLOOD_UPDATED,
+            updated.model_dump(mode="json"),
+        )
+    await alert_service.evaluate_alerts_for_resource(
+        fhir,
+        db,
+        tenant_id=tenant_id,
+        resource_type=AlertResourceType.BLOOD,
+        ws_manager=ws_manager,
+    )
     return updated
 
 
@@ -100,6 +137,7 @@ async def update_blood_status(
     product_id: str,
     new_status: BloodProductStatus,
     quantity: int | None = None,
+    ws_manager: ConnectionManager | None = None,
 ) -> BloodProductOut:
     """Met à jour rapidement le statut et/ou la quantité d'un produit sanguin."""
     updated, previous_status = await fhir.update_blood_status(
@@ -122,6 +160,19 @@ async def update_blood_status(
         },
     )
     await db.commit()
+    if ws_manager is not None:
+        await ws_manager.broadcast_event(
+            tenant_id,
+            WsEventType.BLOOD_UPDATED,
+            updated.model_dump(mode="json"),
+        )
+    await alert_service.evaluate_alerts_for_resource(
+        fhir,
+        db,
+        tenant_id=tenant_id,
+        resource_type=AlertResourceType.BLOOD,
+        ws_manager=ws_manager,
+    )
     return updated
 
 
@@ -132,6 +183,7 @@ async def delete_blood(
     tenant_id: str,
     actor: User,
     product_id: str,
+    ws_manager: ConnectionManager | None = None,
 ) -> None:
     """Supprime un produit sanguin."""
     product = await fhir.get_blood(tenant_id, product_id)
@@ -146,3 +198,16 @@ async def delete_blood(
         details={"blood_group": product.blood_group.value},
     )
     await db.commit()
+    if ws_manager is not None:
+        await ws_manager.broadcast_event(
+            tenant_id,
+            WsEventType.BLOOD_DELETED,
+            {"id": product.id},
+        )
+    await alert_service.evaluate_alerts_for_resource(
+        fhir,
+        db,
+        tenant_id=tenant_id,
+        resource_type=AlertResourceType.BLOOD,
+        ws_manager=ws_manager,
+    )

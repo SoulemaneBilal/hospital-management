@@ -2,12 +2,13 @@
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.enums import ResourceType
+from app.core.enums import ResourceType, WsEventType
 from app.fhir.exceptions import FhirConflictError
 from app.fhir.gateway import FhirGateway
 from app.models.user import User
 from app.schemas.ward import WardCreate, WardOut, WardUpdate
 from app.services.audit_service import record_audit_log
+from app.ws.manager import ConnectionManager
 
 
 async def list_wards(fhir: FhirGateway, tenant_id: str) -> list[WardOut]:
@@ -27,6 +28,7 @@ async def create_ward(
     tenant_id: str,
     actor: User,
     payload: WardCreate,
+    ws_manager: ConnectionManager | None = None,
 ) -> WardOut:
     """Crée un service hospitalier et journalise l'opération."""
     created = await fhir.create_ward(tenant_id, payload)
@@ -40,6 +42,12 @@ async def create_ward(
         details={"name": created.name},
     )
     await db.commit()
+    if ws_manager is not None:
+        await ws_manager.broadcast_event(
+            tenant_id,
+            WsEventType.WARD_CREATED,
+            created.model_dump(mode="json"),
+        )
     return created
 
 
@@ -51,6 +59,7 @@ async def update_ward(
     actor: User,
     ward_id: str,
     payload: WardUpdate,
+    ws_manager: ConnectionManager | None = None,
 ) -> WardOut:
     """Met à jour un service hospitalier et journalise l'opération."""
     updated = await fhir.update_ward(tenant_id, ward_id, payload)
@@ -64,6 +73,12 @@ async def update_ward(
         details={"name": updated.name},
     )
     await db.commit()
+    if ws_manager is not None:
+        await ws_manager.broadcast_event(
+            tenant_id,
+            WsEventType.WARD_UPDATED,
+            updated.model_dump(mode="json"),
+        )
     return updated
 
 
@@ -74,6 +89,7 @@ async def delete_ward(
     tenant_id: str,
     actor: User,
     ward_id: str,
+    ws_manager: ConnectionManager | None = None,
 ) -> None:
     """Supprime un service hospitalier s'il ne contient plus aucun lit rattaché."""
     ward = await fhir.get_ward(tenant_id, ward_id)
@@ -93,3 +109,9 @@ async def delete_ward(
         details={"name": ward.name},
     )
     await db.commit()
+    if ws_manager is not None:
+        await ws_manager.broadcast_event(
+            tenant_id,
+            WsEventType.WARD_DELETED,
+            {"id": ward.id},
+        )

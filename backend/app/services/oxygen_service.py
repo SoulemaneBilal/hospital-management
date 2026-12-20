@@ -2,11 +2,19 @@
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.enums import OxygenDeviceStatus, OxygenDeviceType, ResourceType
+from app.core.enums import (
+    AlertResourceType,
+    OxygenDeviceStatus,
+    OxygenDeviceType,
+    ResourceType,
+    WsEventType,
+)
 from app.fhir.gateway import FhirGateway
 from app.models.user import User
 from app.schemas.oxygen import OxygenDeviceCreate, OxygenDeviceOut, OxygenDeviceUpdate
+from app.services import alert_service
 from app.services.audit_service import record_audit_log
+from app.ws.manager import ConnectionManager
 
 
 async def list_oxygen(
@@ -42,6 +50,7 @@ async def create_oxygen(
     tenant_id: str,
     actor: User,
     payload: OxygenDeviceCreate,
+    ws_manager: ConnectionManager | None = None,
 ) -> OxygenDeviceOut:
     """Crée un équipement d'oxygène rattaché optionnellement à un service du tenant."""
     ward_name: str | None = None
@@ -65,6 +74,19 @@ async def create_oxygen(
         },
     )
     await db.commit()
+    if ws_manager is not None:
+        await ws_manager.broadcast_event(
+            tenant_id,
+            WsEventType.OXYGEN_CREATED,
+            created.model_dump(mode="json"),
+        )
+    await alert_service.evaluate_alerts_for_resource(
+        fhir,
+        db,
+        tenant_id=tenant_id,
+        resource_type=AlertResourceType.OXYGEN,
+        ws_manager=ws_manager,
+    )
     return created
 
 
@@ -76,6 +98,7 @@ async def update_oxygen(
     actor: User,
     device_id: str,
     payload: OxygenDeviceUpdate,
+    ws_manager: ConnectionManager | None = None,
 ) -> OxygenDeviceOut:
     """Met à jour les métadonnées d'un équipement d'oxygène."""
     ward_name: str | None = None
@@ -99,6 +122,19 @@ async def update_oxygen(
         },
     )
     await db.commit()
+    if ws_manager is not None:
+        await ws_manager.broadcast_event(
+            tenant_id,
+            WsEventType.OXYGEN_UPDATED,
+            updated.model_dump(mode="json"),
+        )
+    await alert_service.evaluate_alerts_for_resource(
+        fhir,
+        db,
+        tenant_id=tenant_id,
+        resource_type=AlertResourceType.OXYGEN,
+        ws_manager=ws_manager,
+    )
     return updated
 
 
@@ -111,6 +147,7 @@ async def update_oxygen_status(
     device_id: str,
     new_status: OxygenDeviceStatus,
     level_percent: int | None = None,
+    ws_manager: ConnectionManager | None = None,
 ) -> OxygenDeviceOut:
     """Met à jour rapidement le statut et/ou le niveau d'un équipement d'oxygène."""
     updated, previous_status = await fhir.update_oxygen_status(
@@ -133,6 +170,19 @@ async def update_oxygen_status(
         },
     )
     await db.commit()
+    if ws_manager is not None:
+        await ws_manager.broadcast_event(
+            tenant_id,
+            WsEventType.OXYGEN_UPDATED,
+            updated.model_dump(mode="json"),
+        )
+    await alert_service.evaluate_alerts_for_resource(
+        fhir,
+        db,
+        tenant_id=tenant_id,
+        resource_type=AlertResourceType.OXYGEN,
+        ws_manager=ws_manager,
+    )
     return updated
 
 
@@ -143,6 +193,7 @@ async def delete_oxygen(
     tenant_id: str,
     actor: User,
     device_id: str,
+    ws_manager: ConnectionManager | None = None,
 ) -> None:
     """Supprime un équipement d'oxygène."""
     device = await fhir.get_oxygen(tenant_id, device_id)
@@ -157,3 +208,16 @@ async def delete_oxygen(
         details={"name": device.name},
     )
     await db.commit()
+    if ws_manager is not None:
+        await ws_manager.broadcast_event(
+            tenant_id,
+            WsEventType.OXYGEN_DELETED,
+            {"id": device.id},
+        )
+    await alert_service.evaluate_alerts_for_resource(
+        fhir,
+        db,
+        tenant_id=tenant_id,
+        resource_type=AlertResourceType.OXYGEN,
+        ws_manager=ws_manager,
+    )

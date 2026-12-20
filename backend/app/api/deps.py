@@ -17,6 +17,7 @@ from app.fhir.client import FhirClient
 from app.fhir.constants import normalize_org_id
 from app.fhir.gateway import FhirGateway
 from app.models.user import User
+from app.ws.manager import ConnectionManager
 
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 AppSettings = Annotated[Settings, Depends(get_settings)]
@@ -134,3 +135,12 @@ def get_fhir_gateway(
 
 
 FhirGatewayDep = Annotated[FhirGateway, Depends(get_fhir_gateway)]
+
+
+def get_ws_manager(request: Request) -> ConnectionManager:
+    """Retourne le gestionnaire WebSocket multi-tenant de l'application."""
+    manager: ConnectionManager = request.app.state.ws_manager
+    return manager
+
+
+WsManagerDep = Annotated[ConnectionManager, Depends(get_ws_manager)]

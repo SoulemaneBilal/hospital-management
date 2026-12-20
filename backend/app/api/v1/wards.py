@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response, status
 
-from app.api.deps import DbSession, FhirGatewayDep, TenantId, require_roles
+from app.api.deps import DbSession, FhirGatewayDep, TenantId, WsManagerDep, require_roles
 from app.core.enums import Role
 from app.models.user import User
 from app.schemas.ward import WardCreate, WardOut, WardUpdate
@@ -31,6 +31,7 @@ async def create_ward(
     current_user: AdminUser,
     fhir: FhirGatewayDep,
     db: DbSession,
+    ws_manager: WsManagerDep,
 ) -> WardOut:
     """Crée un service hospitalier dans l'établissement courant."""
     return await ward_service.create_ward(
@@ -39,6 +40,7 @@ async def create_ward(
         tenant_id=tenant_id,
         actor=current_user,
         payload=payload,
+        ws_manager=ws_manager,
     )
 
 
@@ -60,6 +62,7 @@ async def update_ward(
     current_user: AdminUser,
     fhir: FhirGatewayDep,
     db: DbSession,
+    ws_manager: WsManagerDep,
 ) -> WardOut:
     """Met à jour un service hospitalier."""
     return await ward_service.update_ward(
@@ -69,6 +72,7 @@ async def update_ward(
         actor=current_user,
         ward_id=ward_id,
         payload=payload,
+        ws_manager=ws_manager,
     )
 
 
@@ -79,6 +83,7 @@ async def delete_ward(
     current_user: AdminUser,
     fhir: FhirGatewayDep,
     db: DbSession,
+    ws_manager: WsManagerDep,
 ) -> Response:
     """Supprime un service hospitalier (refusé si des lits y sont encore rattachés)."""
     await ward_service.delete_ward(
@@ -87,5 +92,6 @@ async def delete_ward(
         tenant_id=tenant_id,
         actor=current_user,
         ward_id=ward_id,
+        ws_manager=ws_manager,
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)

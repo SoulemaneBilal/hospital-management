@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
 
-from app.api.deps import DbSession, FhirGatewayDep, TenantId, require_roles
+from app.api.deps import DbSession, FhirGatewayDep, TenantId, WsManagerDep, require_roles
 from app.core.enums import ReservableResourceType, ReservationStatus, Role
 from app.models.user import User
 from app.schemas.reservation import ReservationCreate, ReservationOut
@@ -41,6 +41,7 @@ async def create_reservation(
     current_user: StaffUser,
     fhir: FhirGatewayDep,
     db: DbSession,
+    ws_manager: WsManagerDep,
 ) -> ReservationOut:
     """Crée une réservation temporaire sur un lit, un équipement d'oxygène ou du sang."""
     return await reservation_service.create_reservation(
@@ -49,6 +50,7 @@ async def create_reservation(
         tenant_id=tenant_id,
         actor=current_user,
         payload=payload,
+        ws_manager=ws_manager,
     )
 
 
@@ -69,6 +71,7 @@ async def fulfill_reservation(
     current_user: StaffUser,
     fhir: FhirGatewayDep,
     db: DbSession,
+    ws_manager: WsManagerDep,
 ) -> ReservationOut:
     """Confirme l'utilisation d'une réservation active (crée un `SupplyDelivery`)."""
     return await reservation_service.fulfill_reservation(
@@ -77,6 +80,7 @@ async def fulfill_reservation(
         tenant_id=tenant_id,
         actor=current_user,
         reservation_id=reservation_id,
+        ws_manager=ws_manager,
     )
 
 
@@ -87,6 +91,7 @@ async def cancel_reservation(
     current_user: StaffUser,
     fhir: FhirGatewayDep,
     db: DbSession,
+    ws_manager: WsManagerDep,
 ) -> ReservationOut:
     """Annule une réservation active et remet la ressource cible disponible."""
     return await reservation_service.cancel_reservation(
@@ -95,4 +100,5 @@ async def cancel_reservation(
         tenant_id=tenant_id,
         actor=current_user,
         reservation_id=reservation_id,
+        ws_manager=ws_manager,
     )

@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response, status
 
-from app.api.deps import DbSession, FhirGatewayDep, TenantId, require_roles
+from app.api.deps import DbSession, FhirGatewayDep, TenantId, WsManagerDep, require_roles
 from app.core.enums import BedStatus, Role
 from app.models.user import User
 from app.schemas.bed import BedCreate, BedOut, BedStatusUpdate, BedUpdate
@@ -37,6 +37,7 @@ async def create_bed(
     current_user: AdminUser,
     fhir: FhirGatewayDep,
     db: DbSession,
+    ws_manager: WsManagerDep,
 ) -> BedOut:
     """Crée un lit rattaché à un service de l'établissement courant."""
     return await bed_service.create_bed(
@@ -45,6 +46,7 @@ async def create_bed(
         tenant_id=tenant_id,
         actor=current_user,
         payload=payload,
+        ws_manager=ws_manager,
     )
 
 
@@ -66,6 +68,7 @@ async def update_bed(
     current_user: AdminUser,
     fhir: FhirGatewayDep,
     db: DbSession,
+    ws_manager: WsManagerDep,
 ) -> BedOut:
     """Met à jour les métadonnées d'un lit (nom, service, chambre)."""
     return await bed_service.update_bed(
@@ -75,6 +78,7 @@ async def update_bed(
         actor=current_user,
         bed_id=bed_id,
         payload=payload,
+        ws_manager=ws_manager,
     )
 
 
@@ -86,6 +90,7 @@ async def update_bed_status(
     current_user: StaffUser,
     fhir: FhirGatewayDep,
     db: DbSession,
+    ws_manager: WsManagerDep,
 ) -> BedOut:
     """Change le statut opérationnel d'un lit en un clic."""
     return await bed_service.update_bed_status(
@@ -95,6 +100,7 @@ async def update_bed_status(
         actor=current_user,
         bed_id=bed_id,
         new_status=payload.status,
+        ws_manager=ws_manager,
     )
 
 
@@ -105,6 +111,7 @@ async def delete_bed(
     current_user: AdminUser,
     fhir: FhirGatewayDep,
     db: DbSession,
+    ws_manager: WsManagerDep,
 ) -> Response:
     """Supprime un lit."""
     await bed_service.delete_bed(
@@ -113,5 +120,6 @@ async def delete_bed(
         tenant_id=tenant_id,
         actor=current_user,
         bed_id=bed_id,
+        ws_manager=ws_manager,
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)

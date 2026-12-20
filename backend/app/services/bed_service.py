@@ -2,11 +2,13 @@
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.enums import BedStatus, ResourceType
+from app.core.enums import AlertResourceType, BedStatus, ResourceType, WsEventType
 from app.fhir.gateway import FhirGateway
 from app.models.user import User
 from app.schemas.bed import BedCreate, BedOut, BedUpdate
+from app.services import alert_service
 from app.services.audit_service import record_audit_log
+from app.ws.manager import ConnectionManager
 
 
 async def list_beds(
@@ -32,6 +34,7 @@ async def create_bed(
     tenant_id: str,
     actor: User,
     payload: BedCreate,
+    ws_manager: ConnectionManager | None = None,
 ) -> BedOut:
     """Crée un lit rattaché à un service du même établissement."""
     ward = await fhir.get_ward(tenant_id, payload.ward_id)
@@ -50,6 +53,19 @@ async def create_bed(
         },
     )
     await db.commit()
+    if ws_manager is not None:
+        await ws_manager.broadcast_event(
+            tenant_id,
+            WsEventType.BED_CREATED,
+            created.model_dump(mode="json"),
+        )
+    await alert_service.evaluate_alerts_for_resource(
+        fhir,
+        db,
+        tenant_id=tenant_id,
+        resource_type=AlertResourceType.BED,
+        ws_manager=ws_manager,
+    )
     return created
 
 
@@ -61,6 +77,7 @@ async def update_bed(
     actor: User,
     bed_id: str,
     payload: BedUpdate,
+    ws_manager: ConnectionManager | None = None,
 ) -> BedOut:
     """Met à jour les métadonnées d'un lit (nom, service, chambre)."""
     ward_name: str | None = None
@@ -83,6 +100,19 @@ async def update_bed(
         },
     )
     await db.commit()
+    if ws_manager is not None:
+        await ws_manager.broadcast_event(
+            tenant_id,
+            WsEventType.BED_UPDATED,
+            updated.model_dump(mode="json"),
+        )
+    await alert_service.evaluate_alerts_for_resource(
+        fhir,
+        db,
+        tenant_id=tenant_id,
+        resource_type=AlertResourceType.BED,
+        ws_manager=ws_manager,
+    )
     return updated
 
 
@@ -94,6 +124,7 @@ async def update_bed_status(
     actor: User,
     bed_id: str,
     new_status: BedStatus,
+    ws_manager: ConnectionManager | None = None,
 ) -> BedOut:
     """Met à jour le statut opérationnel d'un lit en un clic et journalise le changement."""
     updated, previous_status = await fhir.update_bed_status(tenant_id, bed_id, new_status)
@@ -110,6 +141,19 @@ async def update_bed_status(
         },
     )
     await db.commit()
+    if ws_manager is not None:
+        await ws_manager.broadcast_event(
+            tenant_id,
+            WsEventType.BED_UPDATED,
+            updated.model_dump(mode="json"),
+        )
+    await alert_service.evaluate_alerts_for_resource(
+        fhir,
+        db,
+        tenant_id=tenant_id,
+        resource_type=AlertResourceType.BED,
+        ws_manager=ws_manager,
+    )
     return updated
 
 
@@ -120,6 +164,7 @@ async def delete_bed(
     tenant_id: str,
     actor: User,
     bed_id: str,
+    ws_manager: ConnectionManager | None = None,
 ) -> None:
     """Supprime un lit et journalise l'opération."""
     bed = await fhir.get_bed(tenant_id, bed_id)
@@ -134,3 +179,16 @@ async def delete_bed(
         details={"name": bed.name},
     )
     await db.commit()
+    if ws_manager is not None:
+        await ws_manager.broadcast_event(
+            tenant_id,
+            WsEventType.BED_DELETED,
+            {"id": bed.id},
+        )
+    await alert_service.evaluate_alerts_for_resource(
+        fhir,
+        db,
+        tenant_id=tenant_id,
+        resource_type=AlertResourceType.BED,
+        ws_manager=ws_manager,
+    )

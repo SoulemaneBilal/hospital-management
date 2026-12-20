@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response, status
 
-from app.api.deps import DbSession, FhirGatewayDep, TenantId, require_roles
+from app.api.deps import DbSession, FhirGatewayDep, TenantId, WsManagerDep, require_roles
 from app.core.enums import BloodComponent, BloodGroup, BloodProductStatus, Role
 from app.models.user import User
 from app.schemas.blood import (
@@ -49,6 +49,7 @@ async def create_blood(
     current_user: StaffUser,
     fhir: FhirGatewayDep,
     db: DbSession,
+    ws_manager: WsManagerDep,
 ) -> BloodProductOut:
     """Enregistre une poche ou un lot de produits sanguins."""
     return await blood_service.create_blood(
@@ -57,6 +58,7 @@ async def create_blood(
         tenant_id=tenant_id,
         actor=current_user,
         payload=payload,
+        ws_manager=ws_manager,
     )
 
 
@@ -78,6 +80,7 @@ async def update_blood(
     current_user: StaffUser,
     fhir: FhirGatewayDep,
     db: DbSession,
+    ws_manager: WsManagerDep,
 ) -> BloodProductOut:
     """Met à jour les informations d'un produit sanguin."""
     return await blood_service.update_blood(
@@ -87,6 +90,7 @@ async def update_blood(
         actor=current_user,
         product_id=product_id,
         payload=payload,
+        ws_manager=ws_manager,
     )
 
 
@@ -98,6 +102,7 @@ async def update_blood_status(
     current_user: StaffUser,
     fhir: FhirGatewayDep,
     db: DbSession,
+    ws_manager: WsManagerDep,
 ) -> BloodProductOut:
     """Met à jour rapidement le statut et/ou la quantité d'un produit sanguin."""
     return await blood_service.update_blood_status(
@@ -108,6 +113,7 @@ async def update_blood_status(
         product_id=product_id,
         new_status=payload.status,
         quantity=payload.quantity,
+        ws_manager=ws_manager,
     )
 
 
@@ -118,6 +124,7 @@ async def delete_blood(
     current_user: AdminUser,
     fhir: FhirGatewayDep,
     db: DbSession,
+    ws_manager: WsManagerDep,
 ) -> Response:
     """Supprime un produit sanguin."""
     await blood_service.delete_blood(
@@ -126,5 +133,6 @@ async def delete_blood(
         tenant_id=tenant_id,
         actor=current_user,
         product_id=product_id,
+        ws_manager=ws_manager,
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.v1.router import api_v1_router
+from app.api.ws import router as ws_router
 from app.core.config import get_settings
 from app.fhir.exceptions import (
     FhirConflictError,
@@ -16,6 +17,7 @@ from app.fhir.exceptions import (
     FhirUpstreamError,
     FhirValidationError,
 )
+from app.ws.manager import ConnectionManager
 
 
 @asynccontextmanager
@@ -77,12 +79,14 @@ def create_app() -> FastAPI:
     )
 
     _register_exception_handlers(application)
+    application.state.ws_manager = ConnectionManager()
 
     @application.get("/health", tags=["health"])
     async def health() -> dict[str, str]:
         return {"status": "ok"}
 
     application.include_router(api_v1_router)
+    application.include_router(ws_router)
     return application
 
 
