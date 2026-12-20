@@ -1,17 +1,19 @@
-"""Fixtures Pytest pour les tests unitaires backend (SQLite async in-memory)."""
+"""Fixtures Pytest pour les tests unitaires backend (SQLite async in-memory + respx)."""
 
 from collections.abc import AsyncGenerator
 
 import pytest
+import respx
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import Settings, get_settings
 from app.core.database import Base, get_db
 from app.core.enums import Role
-from app.core.security import hash_password
+from app.core.security import create_access_token, hash_password
 from app.main import create_app
 from app.models import User
+from tests.fhir_mock import InMemoryFhirServer
 
 
 @pytest.fixture
@@ -47,6 +49,15 @@ async def db_session() -> AsyncGenerator[AsyncSession]:
 
 
 @pytest.fixture
+async def fhir_server(test_settings: Settings) -> AsyncGenerator[InMemoryFhirServer]:
+    """Intercepte les appels HAPI FHIR via un serveur en mémoire `respx`."""
+    server = InMemoryFhirServer(base_url=test_settings.fhir_base_url)
+    with respx.mock(assert_all_called=False) as mock_router:
+        server.mount(mock_router)
+        yield server
+
+
+@pytest.fixture
 async def client(
     db_session: AsyncSession,
     test_settings: Settings,
@@ -65,6 +76,10 @@ async def client(
         base_url="http://test",
     ) as ac:
         yield ac
+
+    fhir_http = getattr(app.state, "fhir_http_client", None)
+    if fhir_http is not None:
+        await fhir_http.aclose()
 
 
 async def seed_user(
@@ -90,3 +105,22 @@ async def seed_user(
     await db_session.commit()
     await db_session.refresh(user)
     return user
+
+
+def auth_headers_for(
+    user: User,
+    settings: Settings,
+    *,
+    organization_id: str | None = None,
+) -> dict[str, str]:
+    """Génère les headers `Authorization` (et optionnellement `X-Organization-Id`)."""
+    token = create_access_token(
+        user_id=user.id,
+        role=user.role,
+        organization_fhir_id=user.organization_fhir_id,
+        settings=settings,
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+    if organization_id is not None:
+        headers["X-Organization-Id"] = organization_id
+    return headers
