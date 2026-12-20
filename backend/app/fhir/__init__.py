@@ -10,6 +10,7 @@ from app.fhir.exceptions import (
     FhirValidationError,
 )
 from app.fhir.gateway import FhirGateway
+from app.fhir.webhook_parser import ParsedWebhookEvent, parse_fhir_webhook_payload
 
 __all__ = [
     "FhirClient",
@@ -19,5 +20,7 @@ __all__ = [
     "FhirNotFoundError",
     "FhirUpstreamError",
     "FhirValidationError",
+    "ParsedWebhookEvent",
     "normalize_org_id",
+    "parse_fhir_webhook_payload",
 ]
