@@ -62,6 +62,26 @@ npm run dev          # http://localhost:5173
 npm run lint && npm run build
 ```
 
+## Interopérabilité OpenHIM & Simulateur (Phase 4)
+
+```bash
+# Provisionner OpenHIM (Clients + Channels) et les Subscriptions HAPI FHIR
+# (renseigner OPENHIM_ROOT_PASSWORD dans .env si le mot de passe console a été changé)
+cd backend && uv run python -m app.cli.setup_interop
+
+# Alternative : exporter un JSON importable dans OpenHIM Console (Export/Import)
+cd backend && uv run python -m app.cli.setup_interop --export-openhim /tmp/openhim-import.json
+
+# Tester le flux entrant (SIH tiers -> OpenHIM -> HAPI -> Webhook -> React WebSocket)
+cd simulator
+uv run python -m sim.cli orgs
+uv run python -m sim.cli beds --org-id 1001
+uv run python -m sim.cli set-bed --bed-id <bed_id> --status FREE
+
+# Consulter les événements sortants reçus par le simulateur (React -> HAPI -> OpenHIM -> Simulateur)
+uv run python -m sim.cli events
+```
+
 ## Qualité (pre-commit)
 
 ```bash

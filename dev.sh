@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Script unifié de lancement local : Docker (Postgres/HAPI/OpenHIM) + Backend FastAPI + Frontend React.
+# Script unifié de lancement local : Docker (Postgres/HAPI/OpenHIM) + Backend + Frontend + Simulateur.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_PORT="${BACKEND_PORT:-8000}"
 FRONTEND_PORT="${FRONTEND_PORT:-5173}"
+SIMULATOR_PORT="${SIMULATOR_PORT:-8090}"
 ADMIN_EMAIL="${ADMIN_EMAIL:-admin@hms.local}"
 ADMIN_FULL_NAME="${ADMIN_FULL_NAME:-Platform Admin}"
 export DEMO_MODE="${DEMO_MODE:-true}"
@@ -12,6 +13,8 @@ export DEMO_MODE="${DEMO_MODE:-true}"
 USE_DOCKER=1
 RUN_MIGRATIONS=1
 RUN_SEED=1
+RUN_INTEROP=1
+RUN_SIMULATOR=1
 ACTION="start"
 
 usage() {
@@ -19,16 +22,19 @@ usage() {
 Usage: ./dev.sh [options]
 
 Lance en une seule commande l'infrastructure Docker, les migrations Alembic,
-le backend FastAPI (:8000) et le frontend React/Vite (:5173).
-Appuyez sur Ctrl+C pour arrêter proprement le backend et le frontend.
+le seed démo, le provisioning OpenHIM/HAPI, le backend FastAPI (:8000),
+le frontend React/Vite (:5173) et le récepteur du simulateur SIH (:8090).
+Appuyez sur Ctrl+C pour arrêter proprement tous les serveurs locaux.
 
 Options :
-  --no-docker    Ne démarre pas Docker Compose (lance uniquement FastAPI + Vite)
-  --no-migrate   N'exécute pas `alembic upgrade head` au démarrage
-  --no-seed      Ne lance pas le seed idempotent des comptes et données démo
-  --stop         Arrête les conteneurs Docker (`docker compose stop`) et quitte
-  --down         Arrête et supprime les conteneurs Docker (`docker compose down`) et quitte
-  -h, --help     Affiche cette aide
+  --no-docker      Ne démarre pas Docker Compose (lance uniquement les apps locales)
+  --no-migrate     N'exécute pas `alembic upgrade head` au démarrage
+  --no-seed        Ne lance pas le seed idempotent des comptes et données démo
+  --no-interop     Ne lance pas le provisioning OpenHIM / Subscriptions HAPI
+  --no-simulator   Ne démarre pas le récepteur du simulateur SIH (:8090)
+  --stop           Arrête les conteneurs Docker (`docker compose stop`) et quitte
+  --down           Arrête et supprime les conteneurs Docker (`docker compose down`) et quitte
+  -h, --help       Affiche cette aide
 
 Variables d'environnement optionnelles :
   ADMIN_PASSWORD    Si définie, exécute le bootstrap idempotent du premier PLATFORM_ADMIN
@@ -36,6 +42,7 @@ Variables d'environnement optionnelles :
   ADMIN_FULL_NAME   Nom complet du PLATFORM_ADMIN (défaut : Platform Admin)
   BACKEND_PORT      Port Uvicorn (défaut : 8000)
   FRONTEND_PORT     Port Vite (défaut : 5173)
+  SIMULATOR_PORT    Port du récepteur simulateur SIH (défaut : 8090)
 
 Exemple (1re installation avec création de l'admin plateforme) :
   ADMIN_PASSWORD="<mot-de-passe>" ./dev.sh
@@ -54,6 +61,14 @@ while [[ $# -gt 0 ]]; do
       ;;
     --no-seed)
       RUN_SEED=0
+      shift
+      ;;
+    --no-interop)
+      RUN_INTEROP=0
+      shift
+      ;;
+    --no-simulator)
+      RUN_SIMULATOR=0
       shift
       ;;
     --stop)
@@ -146,7 +161,7 @@ if [[ "$USE_DOCKER" -eq 1 ]]; then
   fi
 fi
 
-# 2. Migrations Alembic & bootstrap optionnel du PLATFORM_ADMIN
+# 2. Migrations Alembic, seed démo & provisioning interopérabilité
 if [[ "$RUN_MIGRATIONS" -eq 1 ]]; then
   echo "==> Application des migrations PostgreSQL (Alembic)..."
   (cd "$ROOT_DIR/backend" && uv run alembic upgrade head)
@@ -155,6 +170,11 @@ fi
 if [[ "$DEMO_MODE" == "true" && "$RUN_SEED" -eq 1 ]]; then
   echo "==> Vérification / seed idempotent des comptes et données démo..."
   (cd "$ROOT_DIR/backend" && uv run python -m app.cli.seed_demo)
+fi
+
+if [[ "$USE_DOCKER" -eq 1 && "$RUN_INTEROP" -eq 1 ]]; then
+  echo "==> Provisioning OpenHIM & Subscriptions HAPI FHIR..."
+  (cd "$ROOT_DIR/backend" && uv run python -m app.cli.setup_interop --wait-timeout 30)
 fi
 
 if [[ -n "${ADMIN_PASSWORD:-}" ]]; then
@@ -174,9 +194,10 @@ if [[ ! -d "$ROOT_DIR/frontend/node_modules" ]]; then
   (cd "$ROOT_DIR/frontend" && npm install)
 fi
 
-# 4. Lancement parallèle Backend + Frontend avec arrêt propre de l'arbre de processus
+# 4. Lancement parallèle Backend + Frontend (+ Simulateur SIH) avec arrêt propre
 BACKEND_PID=""
 FRONTEND_PID=""
+SIMULATOR_PID=""
 CLEANED_UP=0
 
 stop_tree() {
@@ -193,11 +214,13 @@ cleanup() {
   fi
   CLEANED_UP=1
   echo ""
-  echo "==> Arrêt du backend et du frontend..."
+  echo "==> Arrêt des serveurs locaux..."
   stop_tree "$BACKEND_PID"
   stop_tree "$FRONTEND_PID"
+  stop_tree "$SIMULATOR_PID"
   [[ -n "$BACKEND_PID" ]] && wait "$BACKEND_PID" 2>/dev/null || true
   [[ -n "$FRONTEND_PID" ]] && wait "$FRONTEND_PID" 2>/dev/null || true
+  [[ -n "$SIMULATOR_PID" ]] && wait "$SIMULATOR_PID" 2>/dev/null || true
 }
 
 trap cleanup EXIT INT TERM
@@ -208,23 +231,37 @@ echo "  HMS Clinical Resource Manager Environnement local démarré"
 echo "-----------------------------------------------------------------"
 echo "  Frontend React   : http://localhost:${FRONTEND_PORT}"
 echo "  Backend Swagger  : http://localhost:${BACKEND_PORT}/docs"
+if [[ "$RUN_SIMULATOR" -eq 1 ]]; then
+  echo "  Simulateur SIH   : http://localhost:${SIMULATOR_PORT}/events"
+fi
 echo "  HAPI FHIR (R4)   : http://localhost:8080/fhir/metadata"
 echo "  OpenHIM Console  : http://localhost:9000"
 echo "-----------------------------------------------------------------"
-echo "  Appuyez sur Ctrl+C pour arrêter le backend et le frontend."
+echo "  Appuyez sur Ctrl+C pour arrêter les serveurs locaux."
 echo "================================================================="
 echo ""
 
 (
   cd "$ROOT_DIR/backend"
   exec uv run uvicorn app.main:app --reload --host 0.0.0.0 --port "$BACKEND_PORT"
-) > >(sed -u $'s/^/\033[36m[backend]\033[0m  /') 2>&1 &
+) > >(sed -u $'s/^/\033[36m[backend]\033[0m   /') 2>&1 &
 BACKEND_PID=$!
 
 (
   cd "$ROOT_DIR/frontend"
   exec npm run dev -- --port "$FRONTEND_PORT" --host 0.0.0.0
-) > >(sed -u $'s/^/\033[32m[frontend]\033[0m /') 2>&1 &
+) > >(sed -u $'s/^/\033[32m[frontend]\033[0m  /') 2>&1 &
 FRONTEND_PID=$!
 
-wait -n "$BACKEND_PID" "$FRONTEND_PID"
+PIDS=("$BACKEND_PID" "$FRONTEND_PID")
+
+if [[ "$RUN_SIMULATOR" -eq 1 ]]; then
+  (
+    cd "$ROOT_DIR/simulator"
+    exec uv run uvicorn sim.receiver:app --host 0.0.0.0 --port "$SIMULATOR_PORT"
+  ) > >(sed -u $'s/^/\033[35m[simulator]\033[0m /') 2>&1 &
+  SIMULATOR_PID=$!
+  PIDS+=("$SIMULATOR_PID")
+fi
+
+wait -n "${PIDS[@]}"
