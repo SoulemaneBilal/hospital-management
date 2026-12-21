@@ -43,13 +43,10 @@ class InMemoryFhirServer:
     def _matches_search(self, res: dict[str, Any], params: dict[str, list[str]]) -> bool:
         if "organization" in params:
             expected = params["organization"][0]
-            actual = (res.get("managingOrganization") or {}).get("reference")
-            if actual != expected:
-                return False
-
-        if "owner" in params:
-            expected = params["owner"][0]
-            actual = (res.get("owner") or {}).get("reference")
+            if res.get("resourceType") == "Device":
+                actual = (res.get("owner") or {}).get("reference")
+            else:
+                actual = (res.get("managingOrganization") or {}).get("reference")
             if actual != expected:
                 return False
 
@@ -86,6 +83,23 @@ class InMemoryFhirServer:
                 return httpx.Response(201, json=saved)
 
             if request.method == "GET":
+                if resource_type == "Device" and "owner" in params:
+                    return httpx.Response(
+                        400,
+                        json={
+                            "resourceType": "OperationOutcome",
+                            "issue": [
+                                {
+                                    "severity": "error",
+                                    "code": "processing",
+                                    "diagnostics": (
+                                        'HAPI-0524: Unknown search parameter "owner" '
+                                        'for resource type "Device".'
+                                    ),
+                                }
+                            ],
+                        },
+                    )
                 all_items = [
                     deepcopy(item)
                     for item in self.store.get(resource_type, {}).values()
@@ -102,7 +116,7 @@ class InMemoryFhirServer:
                 if offset + limit < len(all_items):
                     next_offset = offset + limit
                     query_parts = [f"_offset={next_offset}", f"_count={limit}"]
-                    for key in ("organization", "owner", "_tag"):
+                    for key in ("organization", "_tag"):
                         if key in params:
                             query_parts.append(f"{key}={params[key][0]}")
                     next_url = f"{self.base_url}/{resource_type}?{'&'.join(query_parts)}"

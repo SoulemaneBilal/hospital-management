@@ -24,7 +24,7 @@ Ce document résume les règles d'architecture et les conventions de développem
 - **Rôles RBAC** : `PLATFORM_ADMIN`, `HOSPITAL_ADMIN`, `STAFF_MANAGER`, `EXTERNAL_READER`.
 - **Cloisonnement FHIR** :
   - `Location` : filtré par `organization=Organization/{id}`, puis trié côté backend sur `physicalType` (`wa` vs `bd`, absent en recherche R4).
-  - `Device` : `owner=Organization/{id}`.
+  - `Device` : champ `Device.owner = Organization/{id}`, recherché en FHIR R4 via `?organization=Organization/{id}`.
   - `BiologicallyDerivedProduct` et `SupplyRequest`/`SupplyDelivery` : tagués via `meta.tag` (`system="urn:hms:tenant"`, `code="Organization/{id}"`) et filtrés via `?_tag=urn:hms:tenant|Organization/{id}`.
 - **Anti-boucle** : chaque écriture vers HAPI FHIR injecte `meta.source = "urn:app:clinical-manager"`. Le webhook FHIR ignore les événements portant cette source.
 

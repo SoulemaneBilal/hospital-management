@@ -226,7 +226,7 @@ class FhirGateway:
         devices = await self._client.search(
             Device,
             "Device",
-            params={"owner": org_reference(tenant_id), "_count": _DEFAULT_PAGE_SIZE},
+            params={"organization": org_reference(tenant_id), "_count": _DEFAULT_PAGE_SIZE},
             tenant_id=tenant_id,
         )
         items = [oxygen_to_dto(dev) for dev in devices]
