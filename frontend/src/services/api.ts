@@ -182,7 +182,7 @@ function parseFastApiError(body: unknown, fallbackStatus: number): string {
           const field = item.loc?.filter((part) => part !== "body").join(".");
           return field ? `${field} : ${item.msg}` : item.msg;
         })
-        .join(" — ");
+        .join(" ");
     }
   }
   if (fallbackStatus === 401) return "Session expirée ou authentification requise.";

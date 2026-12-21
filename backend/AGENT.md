@@ -1,4 +1,4 @@
-# AGENT.md — Instructions Techniques Backend (`hms-backend`)
+# AGENT.md Instructions Techniques Backend (`hms-backend`)
 
 Ce document résume les règles d'architecture et les conventions de développement du backend FastAPI.
 

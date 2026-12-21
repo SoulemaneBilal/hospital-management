@@ -228,7 +228,7 @@ export function ReservationsView({ onOpenReservation }: ReservationsViewProps) {
                     {res.target_label || res.target_fhir_id}
                     <span className="font-normal text-slate-500 dark:text-slate-400">
                       {" "}
-                      — pour{" "}
+                      pour{" "}
                     </span>
                     {res.reserved_for}
                   </p>

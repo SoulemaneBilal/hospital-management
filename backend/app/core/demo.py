@@ -20,7 +20,7 @@ class DemoProfileSpec:
 DEMO_PROFILES: tuple[DemoProfileSpec, ...] = (
     DemoProfileSpec(
         email="platform.admin@demo-hms.org",
-        full_name="Supervision Nationale — Admin Plateforme",
+        full_name="Supervision Nationale Admin Plateforme",
         role=Role.PLATFORM_ADMIN,
         hospital_key=None,
         organization_label="Tous les établissements (Fann & Thiès)",

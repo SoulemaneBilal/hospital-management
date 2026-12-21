@@ -157,7 +157,7 @@ export function LoginView() {
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-teal-700 uppercase dark:text-teal-400">
                     <UserCheck className="h-3.5 w-3.5" />
-                    Accès rapide — Comptes démo (1 clic)
+                    Accès rapide Comptes démo (1 clic)
                   </span>
                 </div>
                 <div className="space-y-2">

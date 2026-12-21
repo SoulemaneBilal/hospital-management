@@ -82,7 +82,7 @@ async def _seed_fann_clinical_data(gateway: FhirGateway, org_id: str) -> None:
         org_id,
         WardCreate(
             name="Réanimation Polyvalente",
-            description="Soins intensifs adultes — Bâtiment A",
+            description="Soins intensifs adultes Bâtiment A",
         ),
     )
     ward_urg = await gateway.create_ward(
@@ -130,7 +130,7 @@ async def _seed_fann_clinical_data(gateway: FhirGateway, org_id: str) -> None:
             resource_type=ReservableResourceType.BED,
             target_fhir_id=rea_04.id,
             quantity=1,
-            reserved_for="Transfert SAMU — Polytraumatisé",
+            reserved_for="Transfert SAMU Polytraumatisé",
             reason="Arrivée ambulance prévue sous 45 min",
             expires_at=datetime.now(UTC) + timedelta(hours=6),
         ),

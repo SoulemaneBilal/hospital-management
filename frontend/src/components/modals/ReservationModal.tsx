@@ -223,14 +223,14 @@ export function ReservationModal({
                 availableBeds.map((bed) => (
                   <option key={bed.id} value={bed.id}>
                     {bed.name}
-                    {bed.ward_name ? ` — ${bed.ward_name}` : ""}
+                    {bed.ward_name ? ` ${bed.ward_name}` : ""}
                     {bed.room_number ? ` (Ch. ${bed.room_number})` : ""}
                   </option>
                 ))}
               {resourceType === "OXYGEN" &&
                 availableOxygen.map((dev) => (
                   <option key={dev.id} value={dev.id}>
-                    {dev.name} — {OXYGEN_TYPE_LABELS[dev.device_type]}
+                    {dev.name} {OXYGEN_TYPE_LABELS[dev.device_type]}
                     {dev.level_percent != null ? ` (${dev.level_percent}%)` : ""}
                   </option>
                 ))}
@@ -295,7 +295,7 @@ export function ReservationModal({
             maxLength={255}
             value={reservedFor}
             onChange={(e) => setReservedFor(e.target.value)}
-            placeholder="ex. Transfert SAMU #482 — Bloc opératoire"
+            placeholder="ex. Transfert SAMU #482 Bloc opératoire"
             className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
           />
         </div>

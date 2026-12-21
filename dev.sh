@@ -114,7 +114,7 @@ fi
 # Vérification des fichiers .env
 if [[ ! -f "$ROOT_DIR/.env" ]]; then
   cp "$ROOT_DIR/.env.example" "$ROOT_DIR/.env"
-  echo "Attention : '.env' créé depuis '.env.example' — pensez à remplacer les valeurs 'change-me'."
+  echo "Attention : '.env' créé depuis '.env.example' pensez à remplacer les valeurs 'change-me'."
 fi
 
 if [[ ! -f "$ROOT_DIR/frontend/.env" ]]; then
@@ -204,7 +204,7 @@ trap cleanup EXIT INT TERM
 
 echo ""
 echo "================================================================="
-echo "  HMS Clinical Resource Manager — Environnement local démarré"
+echo "  HMS Clinical Resource Manager Environnement local démarré"
 echo "-----------------------------------------------------------------"
 echo "  Frontend React   : http://localhost:${FRONTEND_PORT}"
 echo "  Backend Swagger  : http://localhost:${BACKEND_PORT}/docs"
