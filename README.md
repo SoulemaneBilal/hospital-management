@@ -1,7 +1,7 @@
 # hospital-management
 application web légère, FHIR-native et multi-établissements, permettant de suivre en temps réel la disponibilité des ressources critiques d'un hôpital, tout en restant nativement interopérable avec tout SIH tiers (OpenMRS, Bahmni, Odoo, etc.) sans couplage direct.
 
-Documentation : [fiche d'architecture](docs/Architecture%20et%20d'Exigences%20Techniques.md) · [phases du projet](docs/Phases.md)
+Documentation : [guide d'utilisation](docs/Guide%20d'Utilisation.md) · [fiche d'architecture](docs/Architecture%20et%20d'Exigences%20Techniques.md) · [phases du projet](docs/Phases.md)
 
 ## Structure du dépôt
 
