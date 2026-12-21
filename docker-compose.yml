@@ -44,6 +44,8 @@ services:
       HAPI_FHIR_SUBSCRIPTION_RESTHOOK_ENABLED: "true"
     ports:
       - "8080:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
   mongo:
     image: mongo:4.4
@@ -70,6 +72,8 @@ services:
       - "8081:8080" # API d'administration (HTTPS, certificat auto-signé)
       - "5000:5000" # Router HTTPS
       - "5001:5001" # Router HTTP
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
   openhim-console:
     image: jembi/openhim-console:v1.18.2

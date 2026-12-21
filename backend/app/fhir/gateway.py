@@ -8,6 +8,7 @@ from fhir.resources.R4B.biologicallyderivedproduct import BiologicallyDerivedPro
 from fhir.resources.R4B.device import Device
 from fhir.resources.R4B.location import Location
 from fhir.resources.R4B.organization import Organization
+from fhir.resources.R4B.subscription import Subscription, SubscriptionChannel
 from fhir.resources.R4B.supplyrequest import SupplyRequest
 
 from app.core.enums import (
@@ -445,3 +446,49 @@ class FhirGateway:
     ) -> str:
         delivery = await self._client.create(build_supply_delivery(reservation, tenant_id))
         return str(delivery.id or "")
+
+    # --- FHIR Subscriptions (Phase 4 Interop) ---
+
+    async def ensure_subscription(
+        self,
+        *,
+        criteria: str,
+        endpoint: str,
+        reason: str,
+        headers: list[str] | None = None,
+    ) -> str:
+        """Crée ou met à jour de façon idempotente une `Subscription` rest-hook sur HAPI FHIR."""
+        header_list: list[str | None] | None = list(headers) if headers is not None else None
+        existing_subs = await self._client.search(
+            Subscription,
+            "Subscription",
+            params={"_count": _DEFAULT_PAGE_SIZE},
+        )
+        for sub in existing_subs:
+            if (
+                sub.criteria == criteria
+                and sub.channel is not None
+                and str(sub.channel.endpoint or "") == endpoint
+            ):
+                sub.status = "active"
+                sub.reason = reason
+                sub.channel.type = "rest-hook"
+                sub.channel.payload = "application/fhir+json"
+                sub.channel.header = header_list
+                updated = await self._client.update(sub)
+                return str(updated.id or "")
+
+        created = await self._client.create(
+            Subscription(
+                status="active",
+                reason=reason,
+                criteria=criteria,
+                channel=SubscriptionChannel(
+                    type="rest-hook",
+                    endpoint=endpoint,
+                    payload="application/fhir+json",
+                    header=header_list,
+                ),
+            )
+        )
+        return str(created.id or "")

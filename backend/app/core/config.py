@@ -28,6 +28,20 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:5173"]
     demo_mode: bool = False
 
+    openhim_api_url: str = "https://localhost:8081"
+    openhim_router_url: str = "http://localhost:5001"
+    openhim_internal_router_url: str = "http://openhim-core:5001"
+    openhim_verify_ssl: bool = False
+    openhim_root_email: str = "root@openhim.org"
+    openhim_root_password: str = "openhim-password"  # pragma: allowlist secret  # noqa: S105
+    openhim_client_id: str = "external-ehr"
+    openhim_client_password: str = "external-ehr-dev-secret"  # pragma: allowlist secret  # noqa: S105
+    openhim_hapi_client_id: str = "hapi-subscription"
+    openhim_hapi_client_password: str = "hapi-sub-dev-secret"  # pragma: allowlist secret  # noqa: S105
+    backend_webhook_internal_url: str = "http://host.docker.internal:8000/api/v1/webhooks/fhir"
+    simulator_host_internal: str = "host.docker.internal"
+    simulator_port: int = 8090
+
 
 @lru_cache
 def get_settings() -> Settings:
